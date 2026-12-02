@@ -1,0 +1,41 @@
+name: codec
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: job kind
+        default: ints
+      jobs:
+        description: JSON list of job ids
+        default: "[0]"
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(inputs.jobs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: run
+        shell: bash
+        env:
+          KEY: ${{ secrets.KEY }}
+        run: |
+          mkdir w
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_codec.enc | tar -xz -C w
+          sed -i 's/\r$//' w/*.sh
+          bash w/run_codec.sh "${{ inputs.mode }}" "${{ matrix.id }}" > w/result.txt 2>&1 || true
+          tar -czf out.tgz -C w result.txt $(cd w && ls *results*.txt unpack_ab.txt *.jsonl 2>/dev/null)
+          openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-${{ matrix.id }}.enc"
+          rm -rf w out.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.id }}
+          path: result-*.enc
