@@ -1,0 +1,47 @@
+name: graph
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: smoke or full
+        default: smoke
+      jobs:
+        description: JSON list of job ids
+        default: "[0]"
+      c_steps:
+        description: steps for the largest model
+        default: "500"
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(inputs.jobs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: run
+        shell: bash
+        env:
+          KEY: ${{ secrets.KEY }}
+          C_STEPS: ${{ inputs.c_steps }}
+        run: |
+          mkdir w
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_graph.enc | tar -xz -C w
+          python -m pip install --quiet numpy > /dev/null 2>&1
+          python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1
+          sed -i 's/\r$//' w/run.sh
+          bash w/run.sh "${{ inputs.mode }}" "${{ matrix.id }}" > w/result.txt 2>&1 || true
+          tar -czf out.tgz -C w result.txt $(cd w && ls *.jsonl 2>/dev/null)
+          openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-${{ matrix.id }}.enc"
+          rm -rf w out.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.id }}
+          path: result-*.enc
