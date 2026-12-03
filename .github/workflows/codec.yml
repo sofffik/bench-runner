@@ -32,10 +32,19 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_codec.enc | tar -xz -C w
           sed -i 's/\r$//' w/*.sh
           bash w/run_codec.sh "${{ inputs.mode }}" "${{ matrix.id }}" > w/result.txt 2>&1 || true
+      - name: pack
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.KEY }}
+        run: |
+          test -d w || exit 0
+          touch w/result.txt
           tar -czf out.tgz -C w result.txt $(cd w && ls *results*.txt unpack_ab.txt *.jsonl 2>/dev/null)
           openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-${{ matrix.id }}.enc"
           rm -rf w out.tgz
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: result-${{ matrix.id }}
           path: result-*.enc
