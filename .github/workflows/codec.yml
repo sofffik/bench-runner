@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14, macos-13, windows-latest]
+        os: [ubuntu-latest, macos-14, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -30,7 +30,7 @@ jobs:
           cmake -S llama -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_METAL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF
           cmake --build build --config Release --target llama-quantize -j 4
           Q=$(find build -name 'llama-quantize' -o -name 'llama-quantize.exe' | head -1); echo "Q=$Q" >> $GITHUB_ENV
-          mkdir out; { echo "os ${{ matrix.os }} $(uname -m)"; grep -E "CMAKE_C_COMPILER(_ID|_VERSION)?:" build/CMakeCache.txt; (cd llama && git rev-parse HEAD); } > out/compiler.txt 2>&1; cat out/compiler.txt
+          mkdir out; { echo "os ${{ matrix.os }} $(uname -m)"; (grep -E "COMPILER(_ID|_VERSION)?:|CMAKE_GENERATOR:" build/CMakeCache.txt | head -8 || true); (cd llama && git rev-parse HEAD); } > out/compiler.txt 2>&1; cat out/compiler.txt
       - name: quantise
         shell: bash
         run: |
@@ -67,7 +67,7 @@ jobs:
           curl -sL --fail -o f16.gguf https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-f16.gguf
           curl -sL --fail -o m.imatrix https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct.imatrix
           for d in ../q/quants-*; do mv "$d" "./$(basename $d | sed s/quants-//)"; done
-          python builds_job.py f16.gguf m.imatrix ubuntu-latest macos-14 macos-13 windows-latest > result.txt 2>&1 || true
+          python builds_job.py f16.gguf m.imatrix $(ls -d ubuntu-latest macos-14 macos-15 windows-latest 2>/dev/null) > result.txt 2>&1 || true
           tar -czf out.tgz result.txt && openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out ../result-builds.enc
       - uses: actions/upload-artifact@v4
         if: always()
