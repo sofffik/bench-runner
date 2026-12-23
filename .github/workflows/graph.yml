@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         id: ${{ fromJSON(inputs.jobs) }}
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
@@ -35,8 +35,6 @@ jobs:
           mkdir w
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_graph.enc | tar -xz -C w
           python -m pip install --quiet numpy > /dev/null 2>&1
-          python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1
-          sed -i 's/\r$//' w/run.sh
           bash w/run.sh "${{ inputs.mode }}" "${{ matrix.id }}" > w/result.txt 2>&1 || true
           tar -czf out.tgz -C w result.txt $(cd w && ls *.jsonl 2>/dev/null)
           openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-${{ matrix.id }}.enc"
